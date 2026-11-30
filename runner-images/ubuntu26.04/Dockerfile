@@ -1,4 +1,4 @@
-FROM ghcr.io/cybozu/golang:1.27.3.2_resolute@sha256:2e42484cb145c45c51065e58a62420b3afa2164ed303062ceb2f7b82e978df20 AS builder
+FROM ghcr.io/cybozu/golang:1.27.4.2_resolute@sha256:0ddbebb97d9fefa0961dd10fdccedc40a4b805d28f21f21d92faa2f7b071d2f1 AS builder
 
 WORKDIR /workspace
 
@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=netrc,target=/run/secrets/netrc,required=false \
 COPY . .
 RUN GOPROXY=off make build
 
-FROM ghcr.io/cybozu/ubuntu:26.04.20261113@sha256:45875abecefb43dc3cb254ddb61f51dfe1ea0228d676e861cb06de8f97cd9cd9 AS runner
+FROM ghcr.io/cybozu/ubuntu:26.04.20261127@sha256:2077f34fd5e84785193eb489c5ff304d66e8a69eca2680a610fc840321eda1ff AS runner
 LABEL org.opencontainers.image.source="https://github.com/cybozu-go/meows"
 
 ARG RUNNER_VERSION
