@@ -2,14 +2,12 @@ package kindtest
 
 import (
 	"fmt"
-	"net/http"
 	"os"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/bradleyfalzon/ghinstallation/v2"
-	"github.com/google/go-github/v91/github"
+	"github.com/cybozu-go/meows/github"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
@@ -32,7 +30,7 @@ var (
 	repoRunnerPool1Replicas = 3
 	repoRunnerPool2Replicas = 1
 	orgRunnerPool1Replicas  = 1
-	githubClient            *github.Client
+	githubClient            github.Client
 )
 
 // Env variables.
@@ -70,9 +68,11 @@ var _ = BeforeSuite(func() {
 	Expect(err).ShouldNot(HaveOccurred())
 	Expect(appInstallID).ShouldNot(BeZero())
 
-	rt, err := ghinstallation.NewKeyFromFile(http.DefaultTransport, appID, appInstallID, githubAppPrivateKeyPath)
-	Expect(err).ShouldNot(HaveOccurred())
-	githubClient, err = github.NewClient(github.WithHTTPClient(&http.Client{Transport: rt}))
+	githubClient, err = github.NewFactory().New(&github.ClientCredential{
+		AppID:             appID,
+		AppInstallationID: appInstallID,
+		PrivateKeyPath:    githubAppPrivateKeyPath,
+	})
 	Expect(err).ShouldNot(HaveOccurred())
 
 	By("creating test branch in CI test repository")

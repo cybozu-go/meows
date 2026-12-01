@@ -17,7 +17,6 @@ import (
 	constants "github.com/cybozu-go/meows"
 	"github.com/cybozu-go/meows/runner"
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-github/v91/github"
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -240,48 +239,29 @@ func waitDeletion(kind, namespace, name string) {
 }
 
 func fetchOnlineRunnerNames(repoName, label string) ([]string, error) {
-	return fetchRunnerNames(repoName, label, "online")
+	return fetchRunnerNames(repoName, label, true)
 }
 
 func fetchAllRepositoryRunnerNames(label string) ([]string, error) {
-	return fetchRunnerNames(repoName, label, "")
+	return fetchRunnerNames(repoName, label, false)
 }
 
 func fetchAllOrganizationRunnerNames(label string) ([]string, error) {
-	return fetchRunnerNames("", label, "")
+	return fetchRunnerNames("", label, false)
 }
 
-func fetchRunnerNames(repoName, label, status string) ([]string, error) {
-	var runners *github.Runners
-	var res *github.Response
-	var err error
-	ctx := context.Background()
-	opts := &github.ListRunnersOptions{ListOptions: github.ListOptions{Page: 0, PerPage: 100}}
-	if repoName == "" {
-		runners, res, err = githubClient.Actions.ListOrganizationRunners(ctx, orgName, opts)
-	} else {
-		runners, res, err = githubClient.Actions.ListRunners(ctx, orgName, repoName, opts)
-	}
+func fetchRunnerNames(repoName, label string, onlineOnly bool) ([]string, error) {
+	runners, err := githubClient.ListRunners(context.Background(), orgName, repoName, []string{label})
 	if err != nil {
 		return nil, err
 	}
-	if res.NextPage != 0 {
-		panic("more than 100 runners exist: please delete them manually before running a test")
-	}
 
 	runnerNames := []string{}
-OUTER:
-	for _, r := range runners.Runners {
-		if r.GetName() == "" || (status != "" && r.GetStatus() != status) {
+	for _, r := range runners {
+		if r.Name == "" || (onlineOnly && !r.Online) {
 			continue
 		}
-
-		for _, l := range r.Labels {
-			if l.GetName() == label {
-				runnerNames = append(runnerNames, *r.Name)
-				continue OUTER
-			}
-		}
+		runnerNames = append(runnerNames, r.Name)
 	}
 	sort.Strings(runnerNames)
 
