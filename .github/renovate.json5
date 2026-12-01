@@ -1,6 +1,5 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  gitAuthor: 'cybozu-neco <neco@cybozu.com>',
   extends: [
     'config:best-practices',
     ':semanticCommitTypeAll(chore)',
