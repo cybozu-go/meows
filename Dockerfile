@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=netrc,target=/run/secrets/netrc,required=false \
 COPY . .
 RUN GOPROXY=off make build
 
-FROM ghcr.io/cybozu/ubuntu:24.04.20261127@sha256:c9cca10617a71eadf2a1018f735bb0117a1e3defe26db2f74e01fcbb92bf05f1 AS controller
+FROM ghcr.io/cybozu/ubuntu:24.04.20261201@sha256:e155dc9b2517e25cda4bd04e9e065d22ed367a75d62e5c04981c35b061c7bac8 AS controller
 LABEL org.opencontainers.image.source="https://github.com/cybozu-go/meows"
 
 COPY --from=builder /workspace/tmp/bin/controller /usr/local/bin
