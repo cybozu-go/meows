@@ -28,6 +28,8 @@ import (
 var (
 	scheme   = runtime.NewScheme()
 	setupLog = ctrl.Log.WithName("setup")
+
+	clusterNameRegexp = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 )
 
 func init() {
@@ -39,6 +41,10 @@ func init() {
 func run() error {
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&config.zapOpts)))
 	ctx := ctrl.SetupSignalHandler()
+
+	if config.clusterName != "" && !clusterNameRegexp.MatchString(config.clusterName) {
+		return fmt.Errorf("invalid cluster name: %s; it should match %s", config.clusterName, clusterNameRegexp.String())
+	}
 
 	host, p, err := net.SplitHostPort(config.webhookAddr)
 	if err != nil {
@@ -78,6 +84,7 @@ func run() error {
 		factory,
 		runner.NewClient(),
 		config.runnerManagerInterval,
+		config.clusterName,
 	)
 	defer runnerManager.StopAll()
 
@@ -99,6 +106,7 @@ func run() error {
 		mgr.GetClient(),
 		mgr.GetScheme(),
 		config.runnerImage,
+		config.clusterName,
 		runnerManager,
 		secretUpdater,
 		orgRegexp,
