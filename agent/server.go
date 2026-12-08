@@ -121,13 +121,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return s.runSocket(gctx)
 	})
 
-	err = g.Wait()
-	// The socket mode client returns the error of the context when it is canceled.
-	// It is not a failure if ctx is canceled from outside, e.g. by a signal.
-	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		return nil
-	}
-	return err
+	return g.Wait()
 }
 
 func errorResponse(w http.ResponseWriter, statusCode int, messages ...string) {

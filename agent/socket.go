@@ -15,17 +15,23 @@ import (
 )
 
 // runSocket makes a connection with Slack over WebSocket.
+// It returns nil when ctx is canceled.
 func (s *Server) runSocket(ctx context.Context) error {
-	return s.smClient.RunContext(ctx)
+	err := s.smClient.RunContext(ctx)
+	// The socket mode client returns an error, e.g. context.Canceled, when ctx is canceled.
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
 }
 
 // ListenInteractiveEvents listens to events from interactive components and
-// runs the event handler.
+// runs the event handler. It returns nil when ctx is canceled.
 func (s *Server) listenInteractiveEvents(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return nil
 
 		case envelope, ok := <-s.smClient.Events:
 			if !ok {

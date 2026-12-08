@@ -46,3 +46,24 @@ func TestCancelAfterSignalParentCanceled(t *testing.T) {
 		t.Fatal("not canceled with the parent")
 	}
 }
+
+func TestDelayFromEnv(t *testing.T) {
+	cases := []struct {
+		value string
+		want  time.Duration
+	}{
+		{value: "", want: DefaultDelay},
+		{value: "10", want: 10 * time.Second},
+		{value: "0", want: 0},
+		{value: "-1", want: 0},
+		{value: "abc", want: DefaultDelay},
+	}
+	for _, c := range cases {
+		t.Run(c.value, func(t *testing.T) {
+			t.Setenv(DelayEnv, c.value)
+			if got := delayFromEnv(logr.Discard()); got != c.want {
+				t.Errorf("delayFromEnv() = %s, want %s", got, c.want)
+			}
+		})
+	}
+}
