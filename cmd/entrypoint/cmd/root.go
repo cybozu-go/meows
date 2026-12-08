@@ -6,8 +6,8 @@ import (
 	"os"
 
 	constants "github.com/cybozu-go/meows"
+	"github.com/cybozu-go/meows/internal/shutdown"
 	"github.com/cybozu-go/meows/runner"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
@@ -32,10 +32,10 @@ var rootCmd = &cobra.Command{
 		podName := os.Getenv(constants.PodNameEnvName)
 		logger := zap.New(zap.UseFlagOptions(&config.zapOpts)).WithName("runner").WithValues("pod", podName)
 		log.SetLogger(logger)
-		well.Go(r.Run)
 
-		well.Stop()
-		return well.Wait()
+		ctx, stop := shutdown.NotifyContext(cmd.Context(), logger)
+		defer stop()
+		return r.Run(ctx)
 	},
 }
 

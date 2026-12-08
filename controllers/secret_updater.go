@@ -11,7 +11,6 @@ import (
 	meowsv1alpha1 "github.com/cybozu-go/meows/api/v1alpha1"
 	"github.com/cybozu-go/meows/github"
 	"github.com/cybozu-go/meows/metrics"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	"github.com/prometheus/client_golang/prometheus"
 	corev1 "k8s.io/api/core/v1"
@@ -109,7 +108,7 @@ type updateProcess struct {
 	repo         string
 
 	// Update internally.
-	env               *well.Environment
+	done              chan struct{}
 	cancel            context.CancelFunc
 	retryCountMetrics prometheus.Counter
 	deleteMetrics     func()
@@ -136,22 +135,19 @@ func newUpdateProcess(log logr.Logger, k8sClient client.Client, githubClient git
 func (p *updateProcess) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	p.env = well.NewEnvironment(ctx)
-	p.env.Go(func(ctx context.Context) error {
+	p.done = make(chan struct{})
+	go func() {
+		defer close(p.done)
 		p.run(ctx)
 		p.deleteMetrics()
-		return nil
-	})
-	p.env.Stop()
+	}()
 }
 
 func (p *updateProcess) stop() error {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
-		if err := p.env.Wait(); err != nil {
-			return err
-		}
+		<-p.done
 	}
 	return nil
 }

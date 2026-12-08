@@ -5,16 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/cybozu-go/meows/runner"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	"github.com/slack-go/slack"
 	"github.com/slack-go/slack/socketmode"
+	"golang.org/x/sync/errgroup"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 )
@@ -22,6 +23,9 @@ import (
 const (
 	resultAPIPath    = "/result"
 	slackPostTimeout = 3 * time.Second
+
+	readHeaderTimeout = 30 * time.Second
+	idleTimeout       = 30 * time.Second
 )
 
 type resultAPIPayload struct {
@@ -84,28 +88,46 @@ func NewServer(logger logr.Logger, listenAddr string, defaultChannel string, app
 }
 
 // Run starts the slack agent server.
+// It runs until ctx is canceled or any of the HTTP server and the socket mode client fails.
 func (s *Server) Run(ctx context.Context) error {
-	env := well.NewEnvironment(ctx)
-
-	// Run HTTP server.
-	serv := &well.HTTPServer{
-		Env: env,
-		Server: &http.Server{
-			Addr:    s.listenAddr,
-			Handler: s,
-		},
+	server := &http.Server{
+		Addr:              s.listenAddr,
+		Handler:           s,
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
 	}
-	err := serv.ListenAndServe()
+	ln, err := net.Listen("tcp", s.listenAddr)
 	if err != nil {
 		return err
 	}
 
-	// Run goroutines for socket mode client.
-	env.Go(s.listenInteractiveEvents)
-	env.Go(s.runSocket)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		<-gctx.Done()
+		return server.Shutdown(context.Background())
+	})
+	g.Go(func() error {
+		if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
 
-	env.Stop()
-	return env.Wait()
+	// Run goroutines for socket mode client.
+	g.Go(func() error {
+		return s.listenInteractiveEvents(gctx)
+	})
+	g.Go(func() error {
+		return s.runSocket(gctx)
+	})
+
+	err = g.Wait()
+	// The socket mode client returns the error of the context when it is canceled.
+	// It is not a failure if ctx is canceled from outside, e.g. by a signal.
+	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
+		return nil
+	}
+	return err
 }
 
 func errorResponse(w http.ResponseWriter, statusCode int, messages ...string) {

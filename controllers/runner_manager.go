@@ -13,7 +13,6 @@ import (
 	"github.com/cybozu-go/meows/github"
 	"github.com/cybozu-go/meows/metrics"
 	"github.com/cybozu-go/meows/runner"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -146,7 +145,7 @@ type manageProcess struct {
 	lastCheckTime   time.Time
 	startedAt       time.Time
 	recordedJobs    map[types.UID]struct{} // UIDs of the pods whose job results have been recorded in metrics.
-	env             *well.Environment
+	done            chan struct{}
 	cancel          context.CancelFunc
 	prevRunnerNames []string
 	mu              sync.Mutex
@@ -239,26 +238,23 @@ func (p *manageProcess) rpNamespacedName() string {
 func (p *manageProcess) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	p.env = well.NewEnvironment(ctx)
-	p.env.Go(func(ctx context.Context) error {
+	p.done = make(chan struct{})
+	go func() {
+		defer close(p.done)
 		p.run(ctx)
 		p.deleteMetrics()
 
 		ctx2, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		p.deleteAllRunners(ctx2)
-		return nil
-	})
-	p.env.Stop()
+	}()
 }
 
 func (p *manageProcess) stop() error {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
-		if err := p.env.Wait(); err != nil {
-			return err
-		}
+		<-p.done
 	}
 	return nil
 }

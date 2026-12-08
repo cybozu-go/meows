@@ -7,7 +7,7 @@ import (
 
 	constants "github.com/cybozu-go/meows"
 	"github.com/cybozu-go/meows/agent"
-	"github.com/cybozu-go/well"
+	"github.com/cybozu-go/meows/internal/shutdown"
 	"github.com/go-logr/zapr"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -55,9 +55,9 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		well.Go(s.Run)
-		well.Stop()
-		return well.Wait()
+		ctx, stop := shutdown.NotifyContext(cmd.Context(), log)
+		defer stop()
+		return s.Run(ctx)
 	},
 }
 
