@@ -153,11 +153,16 @@ func (r *Runner) runListener(ctx context.Context) error {
 		configURL = configURL + r.envs.runnerRepo
 	}
 
+	labels := r.envs.podNamespace + "/" + r.envs.runnerPoolName
+	if clusterLabel := constants.ClusterLabel(r.envs.clusterName); clusterLabel != "" {
+		labels += "," + clusterLabel
+	}
+
 	configArgs := []string{
 		"--unattended",
 		"--replace",
 		"--name", r.envs.podName,
-		"--labels", r.envs.podNamespace + "/" + r.envs.runnerPoolName,
+		"--labels", labels,
 		"--url", configURL,
 		"--token", string(b),
 		"--work", r.workDir,

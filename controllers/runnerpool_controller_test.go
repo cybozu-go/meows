@@ -134,6 +134,7 @@ var _ = Describe("RunnerPool reconciler", func() {
 			mgr.GetClient(),
 			mgr.GetScheme(),
 			defaultRunnerImage,
+			"",
 			RunnerManager(mockManager),
 			SecretUpdater(mockUpdater),
 			regexp.MustCompile(`^test-org$`),

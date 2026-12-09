@@ -192,7 +192,7 @@ var _ = Describe("RunnerManager", func() {
 			By("preparing fake clients")
 			runnerPodClient := runner.NewFakeClient()
 			githubClientFactory := github.NewFakeClientFactory()
-			runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+			runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 			By("preparing pods and runners")
 			for _, inputPod := range tt.inputPods {
@@ -271,7 +271,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting runnerpool manager")
 		rp := makeRunnerPoolWithRepository("rp1", "test-ns1", "owner/repo1")
@@ -387,7 +387,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting metrics server")
 		server := &http.Server{Addr: metricsPort, Handler: promhttp.Handler()}
@@ -469,7 +469,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting metrics server")
 		server := &http.Server{Addr: metricsPort, Handler: promhttp.Handler()}
@@ -592,7 +592,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting metrics server")
 		server := &http.Server{Addr: metricsPort, Handler: promhttp.Handler()}
@@ -764,7 +764,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting metrics server")
 		server := &http.Server{Addr: metricsPort, Handler: promhttp.Handler()}
@@ -912,7 +912,7 @@ var _ = Describe("RunnerManager", func() {
 		By("preparing fake clients")
 		runnerPodClient := runner.NewFakeClient()
 		githubClientFactory := github.NewFakeClientFactory()
-		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second)
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
 
 		By("starting metrics server")
 		server := &http.Server{Addr: metricsPort, Handler: promhttp.Handler()}
@@ -996,6 +996,97 @@ var _ = Describe("RunnerManager", func() {
 		MetricsShouldNotExist(metricsURL, "meows_runner_busy")
 		runnerList, _ := githubClientFactory.ListRunners(ctx, rp1.GetOwner(), rp1.GetRepository(), nil)
 		Expect(runnerList).To(BeEmpty())
+	})
+
+	It("should not delete runners of other clusters when a cluster name is given", func() {
+		By("preparing fake clients")
+		runnerPodClient := runner.NewFakeClient()
+		githubClientFactory := github.NewFakeClientFactory()
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "cluster1")
+
+		runnerIDs := func(rp *meowsv1alpha1.RunnerPool) []int64 {
+			runnerList, err := githubClientFactory.ListRunners(ctx, rp.GetOwner(), rp.GetRepository(), nil)
+			Expect(err).NotTo(HaveOccurred())
+			ids := []int64{}
+			for _, r := range runnerList {
+				ids = append(ids, r.ID)
+			}
+			return ids
+		}
+
+		By("creating a runnerpool")
+		rp := makeRunnerPoolWithRepository("rp-cluster", "test-ns1", "owner/repo-cluster")
+		Expect(runnerManager.StartOrUpdate(rp, nil)).To(Succeed())
+
+		By("creating a runner pod")
+		Expect(k8sClient.Create(ctx, makePod("cluster1-unlabeled", "test-ns1", "rp-cluster"))).To(Succeed())
+
+		By("creating runners")
+		githubClientFactory.SetRunners(map[string][]*github.Runner{
+			"owner/repo-cluster": {
+				{Name: "cluster1-unlabeled", ID: 1, Online: false, Labels: []string{"test-ns1/rp-cluster"}},
+				{Name: "cluster1-online", ID: 2, Online: true, Labels: []string{"test-ns1/rp-cluster", "meows-cluster.cluster1"}},
+				{Name: "cluster1-offline", ID: 3, Online: false, Labels: []string{"test-ns1/rp-cluster", "meows-cluster.cluster1"}},
+				{Name: "cluster2-online", ID: 4, Online: true, Labels: []string{"test-ns1/rp-cluster", "meows-cluster.cluster2"}},
+				{Name: "cluster2-offline", ID: 5, Online: false, Labels: []string{"test-ns1/rp-cluster", "meows-cluster.cluster2"}},
+				{Name: "unknown-offline", ID: 6, Online: false, Labels: []string{"test-ns1/rp-cluster"}},
+			},
+		})
+
+		By("checking that only the offline runner of the cluster is deleted")
+		Eventually(func() []int64 {
+			return runnerIDs(rp)
+		}).WithTimeout(5 * time.Second).Should(Equal([]int64{1, 2, 4, 5, 6}))
+		Consistently(func() []int64 {
+			return runnerIDs(rp)
+		}).WithTimeout(3 * time.Second).Should(Equal([]int64{1, 2, 4, 5, 6}))
+
+		By("deleting runnerpool")
+		Expect(runnerManager.Stop(rp)).To(Succeed())
+		Expect(runnerIDs(rp)).To(Equal([]int64{4, 5, 6}))
+	})
+
+	It("should not delete runners of the clusters that have a cluster name when no cluster name is given", func() {
+		By("preparing fake clients")
+		runnerPodClient := runner.NewFakeClient()
+		githubClientFactory := github.NewFakeClientFactory()
+		runnerManager := NewRunnerManager(ctrl.Log, k8sClient, scheme, githubClientFactory, runnerPodClient, time.Second, "")
+
+		runnerIDs := func(rp *meowsv1alpha1.RunnerPool) []int64 {
+			runnerList, err := githubClientFactory.ListRunners(ctx, rp.GetOwner(), rp.GetRepository(), nil)
+			Expect(err).NotTo(HaveOccurred())
+			ids := []int64{}
+			for _, r := range runnerList {
+				ids = append(ids, r.ID)
+			}
+			return ids
+		}
+
+		By("creating a runnerpool")
+		rp := makeRunnerPoolWithRepository("rp-nocluster", "test-ns1", "owner/repo-nocluster")
+		Expect(runnerManager.StartOrUpdate(rp, nil)).To(Succeed())
+
+		By("creating runners")
+		githubClientFactory.SetRunners(map[string][]*github.Runner{
+			"owner/repo-nocluster": {
+				{Name: "unlabeled-online", ID: 1, Online: true, Labels: []string{"test-ns1/rp-nocluster"}},
+				{Name: "unlabeled-offline", ID: 2, Online: false, Labels: []string{"test-ns1/rp-nocluster"}},
+				{Name: "cluster2-online", ID: 3, Online: true, Labels: []string{"test-ns1/rp-nocluster", "meows-cluster.cluster2"}},
+				{Name: "cluster2-offline", ID: 4, Online: false, Labels: []string{"test-ns1/rp-nocluster", "meows-cluster.cluster2"}},
+			},
+		})
+
+		By("checking that only the offline runner without a cluster label is deleted")
+		Eventually(func() []int64 {
+			return runnerIDs(rp)
+		}).WithTimeout(5 * time.Second).Should(Equal([]int64{1, 3, 4}))
+		Consistently(func() []int64 {
+			return runnerIDs(rp)
+		}).WithTimeout(3 * time.Second).Should(Equal([]int64{1, 3, 4}))
+
+		By("deleting runnerpool")
+		Expect(runnerManager.Stop(rp)).To(Succeed())
+		Expect(runnerIDs(rp)).To(Equal([]int64{3, 4}))
 	})
 })
 

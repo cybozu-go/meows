@@ -140,3 +140,14 @@ const (
 	// SlackChannelEnvName is a env field key for MEOWS_SLACK_CHANNEL
 	SlackChannelEnvName = "MEOWS_SLACK_CHANNEL"
 )
+
+// ClusterLabelPrefix is the prefix of the runner label that tells which controller manages the runner.
+const ClusterLabelPrefix = "meows-cluster."
+
+// ClusterLabel returns the runner label for the given cluster name.
+func ClusterLabel(clusterName string) string {
+	if clusterName == "" {
+		return ""
+	}
+	return ClusterLabelPrefix + clusterName
+}

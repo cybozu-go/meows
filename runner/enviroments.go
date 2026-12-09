@@ -11,6 +11,7 @@ import (
 // Omittable options
 type Option struct {
 	SetupCommand []string `json:"setup_command,omitempty"`
+	ClusterName  string   `json:"cluster_name,omitempty"`
 }
 
 type environments struct {
@@ -20,6 +21,7 @@ type environments struct {
 	runnerRepo     string
 	runnerPoolName string
 	setupCommand   []string
+	clusterName    string
 }
 
 func newRunnerEnvs() (*environments, error) {
@@ -40,6 +42,7 @@ func newRunnerEnvs() (*environments, error) {
 		return nil, fmt.Errorf("failed to unmarshal %s; %w", constants.RunnerOptionEnvName, err)
 	}
 	envs.setupCommand = opt.SetupCommand
+	envs.clusterName = opt.ClusterName
 
 	return envs, nil
 }
