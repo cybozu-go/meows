@@ -24,8 +24,7 @@ const (
 	resultAPIPath    = "/result"
 	slackPostTimeout = 3 * time.Second
 
-	readHeaderTimeout = 30 * time.Second
-	idleTimeout       = 30 * time.Second
+	readTimeout = 30 * time.Second
 )
 
 type resultAPIPayload struct {
@@ -91,10 +90,9 @@ func NewServer(logger logr.Logger, listenAddr string, defaultChannel string, app
 // It runs until ctx is canceled or any of the HTTP server and the socket mode client fails.
 func (s *Server) Run(ctx context.Context) error {
 	server := &http.Server{
-		Addr:              s.listenAddr,
-		Handler:           s,
-		ReadHeaderTimeout: readHeaderTimeout,
-		IdleTimeout:       idleTimeout,
+		Addr:        s.listenAddr,
+		Handler:     s,
+		ReadTimeout: readTimeout,
 	}
 	ln, err := net.Listen("tcp", s.listenAddr)
 	if err != nil {

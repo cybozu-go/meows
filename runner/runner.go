@@ -30,11 +30,7 @@ const (
 	JobResultUnknown   = "unknown"
 )
 
-// Timeouts of the HTTP server.
-const (
-	readHeaderTimeout = 30 * time.Second
-	idleTimeout       = 30 * time.Second
-)
+const readTimeout = 30 * time.Second
 
 type Runner struct {
 	envs       *environments
@@ -111,10 +107,9 @@ func (r *Runner) Run(ctx context.Context) error {
 	mux.Handle("/"+constants.DeletionTimeEndpoint, http.HandlerFunc(r.deletionTimeHandler))
 	mux.Handle("/"+constants.StatusEndPoint, http.HandlerFunc(r.statusHandler))
 	server := &http.Server{
-		Addr:              r.listenAddr,
-		Handler:           mux,
-		ReadHeaderTimeout: readHeaderTimeout,
-		IdleTimeout:       idleTimeout,
+		Addr:        r.listenAddr,
+		Handler:     mux,
+		ReadTimeout: readTimeout,
 	}
 	ln, err := net.Listen("tcp", r.listenAddr)
 	if err != nil {
