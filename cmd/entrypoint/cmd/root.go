@@ -4,9 +4,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	constants "github.com/cybozu-go/meows"
-	"github.com/cybozu-go/meows/internal/shutdown"
 	"github.com/cybozu-go/meows/runner"
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -33,7 +34,7 @@ var rootCmd = &cobra.Command{
 		logger := zap.New(zap.UseFlagOptions(&config.zapOpts)).WithName("runner").WithValues("pod", podName)
 		log.SetLogger(logger)
 
-		ctx, stop := shutdown.NotifyContext(cmd.Context(), logger)
+		ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 		return r.Run(ctx)
 	},

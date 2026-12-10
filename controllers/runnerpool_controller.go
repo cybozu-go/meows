@@ -349,6 +349,12 @@ func (r *RunnerPoolReconciler) reconcileDeployment(ctx context.Context, log logr
 		runnerContainer.SecurityContext = rp.Spec.Template.RunnerContainer.SecurityContext
 		runnerContainer.Resources = rp.Spec.Template.RunnerContainer.Resources
 		runnerContainer.Ports = r.makeRunnerContainerPorts()
+		// Keep serving the status API for a while after the Pod is deleted.
+		runnerContainer.Lifecycle = &corev1.Lifecycle{
+			PreStop: &corev1.LifecycleHandler{
+				Sleep: &corev1.SleepAction{Seconds: runnerPreStopSleepSeconds},
+			},
+		}
 
 		volumeMounts := append(rp.Spec.Template.RunnerContainer.VolumeMounts, corev1.VolumeMount{
 			Name:      varDir,
@@ -390,6 +396,9 @@ func (r *RunnerPoolReconciler) reconcileDeployment(ctx context.Context, log logr
 	}
 	return nil
 }
+
+// runnerPreStopSleepSeconds is the time to keep the runner container running after the Pod is deleted.
+const runnerPreStopSleepSeconds = 5
 
 func (r *RunnerPoolReconciler) findRunnerContainer(d *appsv1.Deployment) *corev1.Container {
 	for i := range d.Spec.Template.Spec.Containers {
