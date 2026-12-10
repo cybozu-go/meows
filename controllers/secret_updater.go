@@ -23,7 +23,7 @@ import (
 // It generates one goroutine for each RunnerPool CR.
 type SecretUpdater interface {
 	Start(*meowsv1alpha1.RunnerPool, *github.ClientCredential) error
-	Stop(*meowsv1alpha1.RunnerPool) error
+	Stop(*meowsv1alpha1.RunnerPool)
 	StopAll()
 }
 
@@ -71,18 +71,15 @@ func (u *secretUpdater) Start(rp *meowsv1alpha1.RunnerPool, cred *github.ClientC
 	return nil
 }
 
-func (u *secretUpdater) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (u *secretUpdater) Stop(rp *meowsv1alpha1.RunnerPool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
 	rpNamespacedName := types.NamespacedName{Namespace: rp.Namespace, Name: rp.Name}.String()
 	if process, ok := u.processes[rpNamespacedName]; ok {
-		if err := process.stop(); err != nil {
-			return err
-		}
+		process.stop()
 		delete(u.processes, rpNamespacedName)
 	}
-	return nil
 }
 
 func (u *secretUpdater) StopAll() {
@@ -143,13 +140,12 @@ func (p *updateProcess) start() {
 	}()
 }
 
-func (p *updateProcess) stop() error {
+func (p *updateProcess) stop() {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
 		<-p.done
 	}
-	return nil
 }
 
 func (p *updateProcess) run(ctx context.Context) {

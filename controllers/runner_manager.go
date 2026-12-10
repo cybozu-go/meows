@@ -32,7 +32,7 @@ import (
 // It generates one goroutine for each RunnerPool CR to manage them.
 type RunnerManager interface {
 	StartOrUpdate(*meowsv1alpha1.RunnerPool, *github.ClientCredential) error
-	Stop(*meowsv1alpha1.RunnerPool) error
+	Stop(*meowsv1alpha1.RunnerPool)
 	StopAll()
 }
 
@@ -93,18 +93,15 @@ func (m *runnerManager) StartOrUpdate(rp *meowsv1alpha1.RunnerPool, cred *github
 	return m.processes[rpNamespacedName].update(rp)
 }
 
-func (m *runnerManager) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *runnerManager) Stop(rp *meowsv1alpha1.RunnerPool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	rpNamespacedName := types.NamespacedName{Namespace: rp.Namespace, Name: rp.Name}.String()
 	if process, ok := m.processes[rpNamespacedName]; ok {
-		if err := process.stop(); err != nil {
-			return err
-		}
+		process.stop()
 		delete(m.processes, rpNamespacedName)
 	}
-	return nil
 }
 
 func (m *runnerManager) StopAll() {
@@ -250,13 +247,12 @@ func (p *manageProcess) start() {
 	}()
 }
 
-func (p *manageProcess) stop() error {
+func (p *manageProcess) stop() {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
 		<-p.done
 	}
-	return nil
 }
 
 func (p *manageProcess) run(ctx context.Context) {

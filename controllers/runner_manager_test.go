@@ -255,7 +255,7 @@ var _ = Describe("RunnerManager", func() {
 
 			for _, rp := range tt.inputRunnerPools {
 				By("stopping runnerpool manager; " + rp.Name)
-				Expect(runnerManager.Stop(rp)).To(Succeed(), ttName)
+				runnerManager.Stop(rp)
 				runnerList, _ := githubClientFactory.ListRunners(ctx, rp.GetOwner(), rp.GetRepository(), []string{rp.Name})
 				Expect(runnerList).To(BeEmpty(), ttName)
 			}
@@ -380,7 +380,7 @@ var _ = Describe("RunnerManager", func() {
 		}
 
 		By("tearing down")
-		Expect(runnerManager.Stop(rp)).To(Succeed())
+		runnerManager.Stop(rp)
 	})
 
 	It("should expose metrics about runnerpools", func() {
@@ -448,7 +448,7 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("deleting rp1")
-		Expect(runnerManager.Stop(rp1)).To(Succeed())
+		runnerManager.Stop(rp1)
 		time.Sleep(2 * time.Second)
 		MetricsShouldHaveValue(metricsURL, "meows_runnerpool_replicas",
 			MatchAllElementsWithIndex(IndexIdentity, Elements{
@@ -460,7 +460,7 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("deleting rp2")
-		Expect(runnerManager.Stop(rp2)).To(Succeed())
+		runnerManager.Stop(rp2)
 		time.Sleep(2 * time.Second)
 		MetricsShouldNotExist(metricsURL, "meows_runnerpool_replicas")
 	})
@@ -581,7 +581,7 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("deleting runnerpool")
-		Expect(runnerManager.Stop(rp1)).To(Succeed())
+		runnerManager.Stop(rp1)
 		time.Sleep(2 * time.Second)
 		MetricsShouldNotExist(metricsURL, "meows_runnerpool_replicas")
 		MetricsShouldNotExist(metricsURL, "meows_runner_online")
@@ -726,7 +726,7 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("deleting runnerpool (1)")
-		Expect(runnerManager.Stop(rp1)).To(Succeed())
+		runnerManager.Stop(rp1)
 		time.Sleep(3 * time.Second)
 		MetricsShouldHaveValue(metricsURL, "meows_runnerpool_replicas",
 			MatchAllElementsWithIndex(IndexIdentity, Elements{
@@ -756,8 +756,8 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("tearing down")
-		Expect(runnerManager.Stop(rp2)).To(Succeed())
-		Expect(runnerManager.Stop(rp3)).To(Succeed())
+		runnerManager.Stop(rp2)
+		runnerManager.Stop(rp3)
 	})
 
 	It("should expose metrics about job results", func() {
@@ -902,7 +902,7 @@ var _ = Describe("RunnerManager", func() {
 		))
 
 		By("deleting runnerpool")
-		Expect(runnerManager.Stop(rp)).To(Succeed())
+		runnerManager.Stop(rp)
 		time.Sleep(2 * time.Second)
 		CounterShouldNotExist(metricsURL, "meows_runnerpool_job_results_total")
 		HistogramShouldNotExist(metricsURL, "meows_runnerpool_job_duration_seconds")
@@ -989,7 +989,7 @@ var _ = Describe("RunnerManager", func() {
 		)
 
 		By("deleting runnerpool")
-		Expect(runnerManager.Stop(rp1)).To(Succeed())
+		runnerManager.Stop(rp1)
 		time.Sleep(2 * time.Second)
 		MetricsShouldNotExist(metricsURL, "meows_runnerpool_replicas")
 		MetricsShouldNotExist(metricsURL, "meows_runner_online")

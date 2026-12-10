@@ -44,11 +44,10 @@ func (m *runnerManagerMock) StartOrUpdate(rp *meowsv1alpha1.RunnerPool, cred *gi
 	return nil
 }
 
-func (m *runnerManagerMock) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *runnerManagerMock) Stop(rp *meowsv1alpha1.RunnerPool) {
 	rpNamespacedName := rp.Namespace + "/" + rp.Name
 	delete(m.started, rpNamespacedName)
 	delete(m.githubCreds, rpNamespacedName)
-	return nil
 }
 
 func (m *runnerManagerMock) StopAll() {
@@ -90,11 +89,10 @@ func (m *secretUpdaterMock) Start(rp *meowsv1alpha1.RunnerPool, cred *github.Cli
 	return m.k8sClient.Patch(ctx, newS, patch)
 }
 
-func (m *secretUpdaterMock) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *secretUpdaterMock) Stop(rp *meowsv1alpha1.RunnerPool) {
 	rpNamespacedName := rp.Namespace + "/" + rp.Name
 	delete(m.started, rpNamespacedName)
 	delete(m.githubCreds, rpNamespacedName)
-	return nil
 }
 
 func (m *secretUpdaterMock) StopAll() {
