@@ -24,6 +24,7 @@ var config struct {
 	configFile            string
 	runnerImage           string
 	runnerManagerInterval time.Duration
+	clusterName           string
 }
 
 // rootCmd represents the base command when called without any subcommands
@@ -53,6 +54,7 @@ func init() {
 	fs.StringVar(&config.runnerImage, "runner-image", defaultRunnerImage, "The image of runner container")
 	fs.StringVar(&config.configFile, "config-file", "", "Path to the controller config file (YAML)")
 	fs.DurationVar(&config.runnerManagerInterval, "runner-manager-interval", time.Minute, "Interval to watch and delete Pods.")
+	fs.StringVar(&config.clusterName, "cluster-name", "", "Name of the cluster. Set a unique name when controllers in multiple clusters have RunnerPools of the same namespaced name for the same repository or organization; at most one of them can omit it.")
 
 	goflags := flag.NewFlagSet("klog", flag.ExitOnError)
 	klog.InitFlags(goflags)

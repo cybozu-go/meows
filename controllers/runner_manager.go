@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,12 +45,13 @@ type runnerManager struct {
 	githubClientFactory github.ClientFactory
 	runnerPodClient     runner.Client
 	interval            time.Duration
+	clusterName         string
 	mu                  sync.Mutex
 	stopped             bool
 	processes           map[string]*manageProcess
 }
 
-func NewRunnerManager(log logr.Logger, k8sClient client.Client, scheme *runtime.Scheme, githubClientFactory github.ClientFactory, runnerPodClient runner.Client, interval time.Duration) RunnerManager {
+func NewRunnerManager(log logr.Logger, k8sClient client.Client, scheme *runtime.Scheme, githubClientFactory github.ClientFactory, runnerPodClient runner.Client, interval time.Duration, clusterName string) RunnerManager {
 	return &runnerManager{
 		log:                 log.WithName("RunnerManager"),
 		k8sClient:           k8sClient,
@@ -56,6 +59,7 @@ func NewRunnerManager(log logr.Logger, k8sClient client.Client, scheme *runtime.
 		githubClientFactory: githubClientFactory,
 		runnerPodClient:     runnerPodClient,
 		interval:            interval,
+		clusterName:         clusterName,
 		processes:           map[string]*manageProcess{},
 	}
 }
@@ -81,6 +85,7 @@ func (m *runnerManager) StartOrUpdate(rp *meowsv1alpha1.RunnerPool, cred *github
 			githubClient,
 			m.runnerPodClient,
 			m.interval,
+			m.clusterName,
 			rp,
 		)
 		if err != nil {
@@ -124,6 +129,7 @@ type manageProcess struct {
 	runnerPodClient       runner.Client
 	slackAgentClient      *agent.Client
 	interval              time.Duration
+	clusterName           string
 	rpNamespace           string
 	rpName                string
 	owner                 string
@@ -149,7 +155,7 @@ type manageProcess struct {
 	deleteMetrics   func()
 }
 
-func newManageProcess(log logr.Logger, k8sClient client.Client, scheme *runtime.Scheme, githubClient github.Client, runnerPodClient runner.Client, interval time.Duration, rp *meowsv1alpha1.RunnerPool) (*manageProcess, error) {
+func newManageProcess(log logr.Logger, k8sClient client.Client, scheme *runtime.Scheme, githubClient github.Client, runnerPodClient runner.Client, interval time.Duration, clusterName string, rp *meowsv1alpha1.RunnerPool) (*manageProcess, error) {
 	extendDuration, _ := time.ParseDuration(rp.Spec.Notification.ExtendDuration)
 	recreateDeadline, _ := time.ParseDuration(rp.Spec.RecreateDeadline)
 
@@ -172,6 +178,7 @@ func newManageProcess(log logr.Logger, k8sClient client.Client, scheme *runtime.
 		githubClient:          githubClient,
 		runnerPodClient:       runnerPodClient,
 		interval:              interval,
+		clusterName:           clusterName,
 		rpNamespace:           rp.Namespace,
 		rpName:                rp.Name,
 		owner:                 rp.GetOwner(),
@@ -279,7 +286,7 @@ func (p *manageProcess) runOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	runnerList, err := p.fetchRunners(ctx)
+	runnerList, err := p.fetchRunners(ctx, podList)
 	if err != nil {
 		return err
 	}
@@ -323,13 +330,33 @@ func (p *manageProcess) fetchRunnerPods(ctx context.Context) (*corev1.PodList, e
 	return podList, nil
 }
 
-func (p *manageProcess) fetchRunners(ctx context.Context) ([]*github.Runner, error) {
+func (p *manageProcess) fetchRunners(ctx context.Context, podList *corev1.PodList) ([]*github.Runner, error) {
 	runnerList, err := p.githubClient.ListRunners(ctx, p.owner, p.repo, []string{p.rpNamespacedName()})
 	if err != nil {
 		p.log.Error(err, "failed to list runners")
 		return nil, err
 	}
-	return runnerList, nil
+	return filterOwnRunners(runnerList, podList, p.clusterName), nil
+}
+
+// filterOwnRunners returns the runners that this controller manages.
+// A controller without a cluster name manages the runners that have no cluster label.
+// A controller with a cluster name manages the runners that have the label of its cluster,
+// and the runners that have no cluster label and whose pod exists.
+func filterOwnRunners(runnerList []*github.Runner, podList *corev1.PodList, clusterName string) []*github.Runner {
+	clusterLabel := constants.ClusterLabel(clusterName)
+	return slices.DeleteFunc(slices.Clone(runnerList), func(runner *github.Runner) bool {
+		if hasClusterLabel(runner) {
+			return !slices.Contains(runner.Labels, clusterLabel)
+		}
+		return clusterLabel != "" && !podExists(runner.Name, podList)
+	})
+}
+
+func hasClusterLabel(runner *github.Runner) bool {
+	return slices.ContainsFunc(runner.Labels, func(label string) bool {
+		return strings.HasPrefix(label, constants.ClusterLabelPrefix)
+	})
 }
 
 func (p *manageProcess) updateMetrics(podList *corev1.PodList, runnerList []*github.Runner) {
@@ -603,9 +630,15 @@ func (p *manageProcess) deleteOfflineRunners(ctx context.Context, runnerList []*
 }
 
 func (p *manageProcess) deleteAllRunners(ctx context.Context) error {
-	runnerList, err := p.githubClient.ListRunners(ctx, p.owner, p.repo, []string{p.rpNamespacedName()})
+	podList := new(corev1.PodList)
+	if p.clusterName != "" {
+		// If the pods cannot be listed, delete only the runners that have the label of the cluster.
+		if pods, err := p.fetchRunnerPods(ctx); err == nil {
+			podList = pods
+		}
+	}
+	runnerList, err := p.fetchRunners(ctx, podList)
 	if err != nil {
-		p.log.Error(err, "failed to list runners")
 		return err
 	}
 	for _, runner := range runnerList {

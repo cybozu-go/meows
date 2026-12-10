@@ -14,6 +14,7 @@ Usage:
 Flags:
       --add_dir_header                     If true, adds the file directory to the header
       --alsologtostderr                    log to standard error as well as files
+      --cluster-name string                Name of the cluster. Set a unique name when controllers in multiple clusters have RunnerPools of the same namespaced name for the same repository or organization; at most one of them can omit it.
       --health-probe-bind-address string   The address the probe endpoint binds to. (default ":8081")
   -h, --help                               help for controller
       --log_backtrace_at traceLocation     when logging hits line file:N, emit a stack trace (default :0)

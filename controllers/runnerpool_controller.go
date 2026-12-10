@@ -34,6 +34,7 @@ type RunnerPoolReconciler struct {
 	log                logr.Logger
 	scheme             *runtime.Scheme
 	runnerImage        string
+	clusterName        string
 	runnerManager      RunnerManager
 	secretUpdater      SecretUpdater
 	organizationRegexp *regexp.Regexp
@@ -42,7 +43,7 @@ type RunnerPoolReconciler struct {
 
 // NewRunnerPoolReconciler creates RunnerPoolReconciler
 func NewRunnerPoolReconciler(
-	log logr.Logger, client client.Client, scheme *runtime.Scheme, runnerImage string,
+	log logr.Logger, client client.Client, scheme *runtime.Scheme, runnerImage, clusterName string,
 	runnerManager RunnerManager, secretUpdater SecretUpdater,
 	organizationRegexp, repositoryRegexp *regexp.Regexp) *RunnerPoolReconciler {
 	return &RunnerPoolReconciler{
@@ -50,6 +51,7 @@ func NewRunnerPoolReconciler(
 		log:                log.WithName("RunnerPool"),
 		scheme:             scheme,
 		runnerImage:        runnerImage,
+		clusterName:        clusterName,
 		runnerManager:      runnerManager,
 		secretUpdater:      secretUpdater,
 		organizationRegexp: organizationRegexp,
@@ -419,6 +421,7 @@ func (r *RunnerPoolReconciler) addRunnerContainerIfNotExists(d *appsv1.Deploymen
 func (r *RunnerPoolReconciler) makeRunnerContainerEnv(rp *meowsv1alpha1.RunnerPool) ([]corev1.EnvVar, error) {
 	option := runner.Option{
 		SetupCommand: rp.Spec.SetupCommand,
+		ClusterName:  r.clusterName,
 	}
 	optionJson, err := json.Marshal(&option)
 	if err != nil {
