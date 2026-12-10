@@ -14,24 +14,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// runSocket makes a connection with Slack over WebSocket.
-// It returns nil when ctx is canceled.
-func (s *Server) runSocket(ctx context.Context) error {
-	err := s.smClient.RunContext(ctx)
-	// The socket mode client returns an error, e.g. context.Canceled, when ctx is canceled.
-	if ctx.Err() != nil {
-		return nil
-	}
-	return err
-}
-
 // ListenInteractiveEvents listens to events from interactive components and
-// runs the event handler. It returns nil when ctx is canceled.
+// runs the event handler.
 func (s *Server) listenInteractiveEvents(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return ctx.Err()
 
 		case envelope, ok := <-s.smClient.Events:
 			if !ok {

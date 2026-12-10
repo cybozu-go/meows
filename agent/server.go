@@ -116,7 +116,7 @@ func (s *Server) Run(ctx context.Context) error {
 		return s.listenInteractiveEvents(gctx)
 	})
 	g.Go(func() error {
-		return s.runSocket(gctx)
+		return s.smClient.RunContext(gctx)
 	})
 
 	return g.Wait()

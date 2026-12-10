@@ -36,7 +36,11 @@ var rootCmd = &cobra.Command{
 
 		ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
-		return r.Run(ctx)
+		if err := r.Run(ctx); err != nil {
+			return err
+		}
+		// Run returns nil only after ctx is canceled by a signal. Exit with an error in that case.
+		return ctx.Err()
 	},
 }
 
