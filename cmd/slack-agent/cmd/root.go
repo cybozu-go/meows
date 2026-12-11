@@ -3,11 +3,12 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	constants "github.com/cybozu-go/meows"
 	"github.com/cybozu-go/meows/agent"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/zapr"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -55,9 +56,9 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		well.Go(s.Run)
-		well.Stop()
-		return well.Wait()
+		ctx, stop := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		return s.Run(ctx)
 	},
 }
 

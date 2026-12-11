@@ -11,7 +11,6 @@ import (
 	meowsv1alpha1 "github.com/cybozu-go/meows/api/v1alpha1"
 	"github.com/cybozu-go/meows/github"
 	"github.com/cybozu-go/meows/metrics"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	"github.com/prometheus/client_golang/prometheus"
 	corev1 "k8s.io/api/core/v1"
@@ -24,7 +23,7 @@ import (
 // It generates one goroutine for each RunnerPool CR.
 type SecretUpdater interface {
 	Start(*meowsv1alpha1.RunnerPool, *github.ClientCredential) error
-	Stop(*meowsv1alpha1.RunnerPool) error
+	Stop(*meowsv1alpha1.RunnerPool)
 	StopAll()
 }
 
@@ -72,18 +71,15 @@ func (u *secretUpdater) Start(rp *meowsv1alpha1.RunnerPool, cred *github.ClientC
 	return nil
 }
 
-func (u *secretUpdater) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (u *secretUpdater) Stop(rp *meowsv1alpha1.RunnerPool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
 	rpNamespacedName := types.NamespacedName{Namespace: rp.Namespace, Name: rp.Name}.String()
 	if process, ok := u.processes[rpNamespacedName]; ok {
-		if err := process.stop(); err != nil {
-			return err
-		}
+		process.stop()
 		delete(u.processes, rpNamespacedName)
 	}
-	return nil
 }
 
 func (u *secretUpdater) StopAll() {
@@ -109,7 +105,7 @@ type updateProcess struct {
 	repo         string
 
 	// Update internally.
-	env               *well.Environment
+	done              chan struct{}
 	cancel            context.CancelFunc
 	retryCountMetrics prometheus.Counter
 	deleteMetrics     func()
@@ -136,24 +132,20 @@ func newUpdateProcess(log logr.Logger, k8sClient client.Client, githubClient git
 func (p *updateProcess) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	p.env = well.NewEnvironment(ctx)
-	p.env.Go(func(ctx context.Context) error {
+	p.done = make(chan struct{})
+	go func() {
+		defer close(p.done)
 		p.run(ctx)
 		p.deleteMetrics()
-		return nil
-	})
-	p.env.Stop()
+	}()
 }
 
-func (p *updateProcess) stop() error {
+func (p *updateProcess) stop() {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
-		if err := p.env.Wait(); err != nil {
-			return err
-		}
+		<-p.done
 	}
-	return nil
 }
 
 func (p *updateProcess) run(ctx context.Context) {

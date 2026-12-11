@@ -21,9 +21,6 @@ Flags:
       --log_dir string                     If non-empty, write log files in this directory
       --log_file string                    If non-empty, use this log file
       --log_file_max_size uint             Defines the maximum size a log file can grow to. Unit is megabytes. If the value is 0, the maximum file size is unlimited. (default 1800)
-      --logfile string                     Log filename
-      --logformat string                   Log format [plain,logfmt,json]
-      --loglevel string                    Log level [critical,error,warning,info,debug]
       --logtostderr                        log to standard error instead of files (default true)
       --metrics-bind-address string        The address the metric endpoint binds to. (default ":8080")
       --runner-image string                The image of runner container
@@ -59,9 +56,6 @@ Flags:
   -d, --development          Development mode.
   -h, --help                 help for slack-agent
       --listen-addr string   The address the notifier endpoint binds to (default ":8080")
-      --logfile string       Log filename
-      --logformat string     Log format [plain,logfmt,json]
-      --loglevel string      Log level [critical,error,warning,info,debug]
   -v, --verbose              Verbose.
 ```
 

@@ -14,11 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// runSocket makes a connection with Slack over WebSocket.
-func (s *Server) runSocket(ctx context.Context) error {
-	return s.smClient.RunContext(ctx)
-}
-
 // ListenInteractiveEvents listens to events from interactive components and
 // runs the event handler.
 func (s *Server) listenInteractiveEvents(ctx context.Context) error {
