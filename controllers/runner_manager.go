@@ -15,7 +15,6 @@ import (
 	"github.com/cybozu-go/meows/github"
 	"github.com/cybozu-go/meows/metrics"
 	"github.com/cybozu-go/meows/runner"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -35,7 +34,7 @@ import (
 // It generates one goroutine for each RunnerPool CR to manage them.
 type RunnerManager interface {
 	StartOrUpdate(*meowsv1alpha1.RunnerPool, *github.ClientCredential) error
-	Stop(*meowsv1alpha1.RunnerPool) error
+	Stop(*meowsv1alpha1.RunnerPool)
 	StopAll()
 }
 
@@ -99,18 +98,15 @@ func (m *runnerManager) StartOrUpdate(rp *meowsv1alpha1.RunnerPool, cred *github
 	return m.processes[rpNamespacedName].update(rp)
 }
 
-func (m *runnerManager) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *runnerManager) Stop(rp *meowsv1alpha1.RunnerPool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	rpNamespacedName := types.NamespacedName{Namespace: rp.Namespace, Name: rp.Name}.String()
 	if process, ok := m.processes[rpNamespacedName]; ok {
-		if err := process.stop(); err != nil {
-			return err
-		}
+		process.stop()
 		delete(m.processes, rpNamespacedName)
 	}
-	return nil
 }
 
 func (m *runnerManager) StopAll() {
@@ -152,7 +148,7 @@ type manageProcess struct {
 	lastCheckTime   time.Time
 	startedAt       time.Time
 	recordedJobs    map[types.UID]struct{} // UIDs of the pods whose job results have been recorded in metrics.
-	env             *well.Environment
+	done            chan struct{}
 	cancel          context.CancelFunc
 	prevRunnerNames []string
 	mu              sync.Mutex
@@ -246,28 +242,24 @@ func (p *manageProcess) rpNamespacedName() string {
 func (p *manageProcess) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	p.env = well.NewEnvironment(ctx)
-	p.env.Go(func(ctx context.Context) error {
+	p.done = make(chan struct{})
+	go func() {
+		defer close(p.done)
 		p.run(ctx)
 		p.deleteMetrics()
 
 		ctx2, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		p.deleteAllRunners(ctx2)
-		return nil
-	})
-	p.env.Stop()
+	}()
 }
 
-func (p *manageProcess) stop() error {
+func (p *manageProcess) stop() {
 	if p.cancel != nil {
 		p.cancel()
 		p.cancel = nil
-		if err := p.env.Wait(); err != nil {
-			return err
-		}
+		<-p.done
 	}
-	return nil
 }
 
 func (p *manageProcess) run(ctx context.Context) {

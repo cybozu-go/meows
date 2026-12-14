@@ -88,15 +88,8 @@ func (r *RunnerPoolReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 
 		log.Info("start finalizing RunnerPool")
 
-		if err := r.runnerManager.Stop(rp); err != nil {
-			log.Error(err, "failed to stop runner manager")
-			return ctrl.Result{}, err
-		}
-
-		if err := r.secretUpdater.Stop(rp); err != nil {
-			log.Error(err, "failed to stop secret updater")
-			return ctrl.Result{}, err
-		}
+		r.runnerManager.Stop(rp)
+		r.secretUpdater.Stop(rp)
 
 		controllerutil.RemoveFinalizer(rp, constants.RunnerPoolFinalizer)
 		if err := r.Update(ctx, rp); err != nil {
@@ -351,6 +344,12 @@ func (r *RunnerPoolReconciler) reconcileDeployment(ctx context.Context, log logr
 		runnerContainer.SecurityContext = rp.Spec.Template.RunnerContainer.SecurityContext
 		runnerContainer.Resources = rp.Spec.Template.RunnerContainer.Resources
 		runnerContainer.Ports = r.makeRunnerContainerPorts()
+		// Keep serving the status API for a while after the Pod is deleted.
+		runnerContainer.Lifecycle = &corev1.Lifecycle{
+			PreStop: &corev1.LifecycleHandler{
+				Sleep: &corev1.SleepAction{Seconds: runnerPreStopSleepSeconds},
+			},
+		}
 
 		volumeMounts := append(rp.Spec.Template.RunnerContainer.VolumeMounts, corev1.VolumeMount{
 			Name:      varDir,
@@ -392,6 +391,9 @@ func (r *RunnerPoolReconciler) reconcileDeployment(ctx context.Context, log logr
 	}
 	return nil
 }
+
+// runnerPreStopSleepSeconds is the time to keep the runner container running after the Pod is deleted.
+const runnerPreStopSleepSeconds = 5
 
 func (r *RunnerPoolReconciler) findRunnerContainer(d *appsv1.Deployment) *corev1.Container {
 	for i := range d.Spec.Template.Spec.Containers {

@@ -44,11 +44,10 @@ func (m *runnerManagerMock) StartOrUpdate(rp *meowsv1alpha1.RunnerPool, cred *gi
 	return nil
 }
 
-func (m *runnerManagerMock) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *runnerManagerMock) Stop(rp *meowsv1alpha1.RunnerPool) {
 	rpNamespacedName := rp.Namespace + "/" + rp.Name
 	delete(m.started, rpNamespacedName)
 	delete(m.githubCreds, rpNamespacedName)
-	return nil
 }
 
 func (m *runnerManagerMock) StopAll() {
@@ -90,11 +89,10 @@ func (m *secretUpdaterMock) Start(rp *meowsv1alpha1.RunnerPool, cred *github.Cli
 	return m.k8sClient.Patch(ctx, newS, patch)
 }
 
-func (m *secretUpdaterMock) Stop(rp *meowsv1alpha1.RunnerPool) error {
+func (m *secretUpdaterMock) Stop(rp *meowsv1alpha1.RunnerPool) {
 	rpNamespacedName := rp.Namespace + "/" + rp.Name
 	delete(m.started, rpNamespacedName)
 	delete(m.githubCreds, rpNamespacedName)
-	return nil
 }
 
 func (m *secretUpdaterMock) StopAll() {
@@ -267,7 +265,14 @@ var _ = Describe("RunnerPool reconciler", func() {
 			"Image":           Equal(defaultRunnerImage),
 			"ImagePullPolicy": Equal(corev1.PullAlways),
 			"SecurityContext": BeNil(),
-			"EnvFrom":         BeEmpty(),
+			"Lifecycle": PointTo(MatchFields(IgnoreExtras, Fields{
+				"PreStop": PointTo(MatchFields(IgnoreExtras, Fields{
+					"Sleep": PointTo(MatchFields(IgnoreExtras, Fields{
+						"Seconds": BeEquivalentTo(5),
+					})),
+				})),
+			})),
+			"EnvFrom": BeEmpty(),
 			"Env": MatchAllElementsWithIndex(IndexIdentity, Elements{
 				"0": MatchFields(IgnoreExtras, Fields{
 					"Name": Equal(constants.PodNameEnvName),

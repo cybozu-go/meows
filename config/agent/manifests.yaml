@@ -57,6 +57,11 @@ spec:
             - name: notifier
               containerPort: 8080
               protocol: TCP
+          # Keep serving until the Pod is removed from the Service endpoints.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
       serviceAccountName: slack-agent
 ---
 apiVersion: v1

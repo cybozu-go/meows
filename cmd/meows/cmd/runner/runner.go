@@ -1,13 +1,11 @@
 package runner
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/cybozu-go/meows/github"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
 )
 
@@ -81,22 +79,18 @@ func newListCmd() *cobra.Command {
 				return err
 			}
 
-			well.Go(func(ctx context.Context) error {
-				runners, err := githubClient.ListRunners(ctx, owner, repo, nil)
-				if err != nil {
-					return fmt.Errorf("failed to create github client; %w", err)
-				}
-				str, err := json.MarshalIndent(runners, "", "    ")
-				if err != nil {
-					return fmt.Errorf("failed to marshal runners; %w", err)
-				}
+			ctx := cmd.Context()
+			runners, err := githubClient.ListRunners(ctx, owner, repo, nil)
+			if err != nil {
+				return fmt.Errorf("failed to create github client; %w", err)
+			}
+			str, err := json.MarshalIndent(runners, "", "    ")
+			if err != nil {
+				return fmt.Errorf("failed to marshal runners; %w", err)
+			}
 
-				fmt.Println(string(str))
-				return nil
-			})
-
-			well.Stop()
-			return well.Wait()
+			fmt.Println(string(str))
+			return nil
 		},
 	}
 	return cmd
@@ -115,26 +109,22 @@ func newRemoveCmd() *cobra.Command {
 				return err
 			}
 
-			well.Go(func(ctx context.Context) error {
-				runners, err := githubClient.ListRunners(ctx, owner, repo, nil)
+			ctx := cmd.Context()
+			runners, err := githubClient.ListRunners(ctx, owner, repo, nil)
+			if err != nil {
+				return fmt.Errorf("failed to create github client; %w", err)
+			}
+			for _, r := range runners {
+				if r.Online {
+					continue
+				}
+				err := githubClient.RemoveRunner(ctx, owner, repo, r.ID)
 				if err != nil {
-					return fmt.Errorf("failed to create github client; %w", err)
+					return fmt.Errorf("failed to remove runner %s (id: %d); %w", r.Name, r.ID, err)
 				}
-				for _, r := range runners {
-					if r.Online {
-						continue
-					}
-					err := githubClient.RemoveRunner(ctx, owner, repo, r.ID)
-					if err != nil {
-						return fmt.Errorf("failed to remove runner %s (id: %d); %w", r.Name, r.ID, err)
-					}
-					fmt.Printf("remove runner %s (id: %d)\n", r.Name, r.ID)
-				}
-				return nil
-			})
-
-			well.Stop()
-			return well.Wait()
+				fmt.Printf("remove runner %s (id: %d)\n", r.Name, r.ID)
+			}
+			return nil
 		},
 	}
 	return cmd

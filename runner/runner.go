@@ -3,8 +3,10 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,10 +16,10 @@ import (
 
 	constants "github.com/cybozu-go/meows"
 	"github.com/cybozu-go/meows/metrics"
-	"github.com/cybozu-go/well"
 	"github.com/go-logr/logr"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"golang.org/x/sync/errgroup"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
@@ -27,6 +29,8 @@ const (
 	JobResultCancelled = "cancelled"
 	JobResultUnknown   = "unknown"
 )
+
+const readTimeout = 30 * time.Second
 
 type Runner struct {
 	envs       *environments
@@ -98,26 +102,35 @@ func (r *Runner) Run(ctx context.Context) error {
 	registry := prometheus.NewRegistry()
 	metrics.InitRunnerPodMetrics(registry, r.envs.podNamespace+"/"+r.envs.runnerPoolName, r.jobInfoMetricsLabels)
 
-	env := well.NewEnvironment(ctx)
-	env.Go(r.runListener)
-
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.InstrumentMetricHandler(registry, promhttp.HandlerFor(registry, promhttp.HandlerOpts{})))
 	mux.Handle("/"+constants.DeletionTimeEndpoint, http.HandlerFunc(r.deletionTimeHandler))
 	mux.Handle("/"+constants.StatusEndPoint, http.HandlerFunc(r.statusHandler))
-	serv := &well.HTTPServer{
-		Env: env,
-		Server: &http.Server{
-			Addr:    r.listenAddr,
-			Handler: mux,
-		},
+	server := &http.Server{
+		Addr:        r.listenAddr,
+		Handler:     mux,
+		ReadTimeout: readTimeout,
 	}
-	if err := serv.ListenAndServe(); err != nil {
+	ln, err := net.Listen("tcp", r.listenAddr)
+	if err != nil {
 		return err
 	}
 
-	env.Stop()
-	return env.Wait()
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		return r.runListener(ctx)
+	})
+	g.Go(func() error {
+		<-ctx.Done()
+		return server.Shutdown(context.Background())
+	})
+	g.Go(func() error {
+		if err := server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
+	return g.Wait()
 }
 
 func (r *Runner) runListener(ctx context.Context) error {
