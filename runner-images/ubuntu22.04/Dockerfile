@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=netrc,target=/run/secrets/netrc,required=false \
 COPY . .
 RUN GOPROXY=off make build
 
-FROM ghcr.io/cybozu/ubuntu:22.04.20261222@sha256:81374661f8b45162b95dad40dc8ed6cd2fc6d95b004ff8ef45677cb25d764a9c AS runner
+FROM ghcr.io/cybozu/ubuntu:22.04.20261223@sha256:d862cecd24fefbebb2384f488eeab246cf84081759e5a714d193050bb375b90a AS runner
 LABEL org.opencontainers.image.source="https://github.com/cybozu-go/meows"
 
 ARG RUNNER_VERSION
